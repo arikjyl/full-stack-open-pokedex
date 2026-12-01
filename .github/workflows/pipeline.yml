@@ -42,7 +42,7 @@ jobs:
         run: npm run test:e2e:cypress
       - name: Trigger deployment
         if: ${{ github.event_name == 'push' && !contains(join(github.event.commits.*.message, ' '), '#skip') }}
-        run: curl https://api.render.com/deploy/srv-${{ secrets.RENDER_SERVICE_ID }}?key=${{ secrets.RENDER_API_KEY }}
+        run: curl --fail https://api.render.com/deploy/srv-${{ secrets.RENDER_SERVICE_ID }}?key=${{ secrets.RENDER_API_KEY }}
   tag_release:
     needs: [simple_deployment_pipeline]
     if: ${{ github.event_name == 'push' && !contains(join(github.event.commits.*.message, ' '), '#skip') }}
@@ -59,3 +59,31 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DEFAULT_BUMP: patch
+      - name: Notify Discord about successful deployment
+        uses: rjstone/discord-webhook-notify@132f73d6641aefdf9e0a1612c8a0ff237b9590d2
+        with:
+          webhookUrl: ${{ secrets.DISCORD_WEBHOOK }}
+          severity: info
+          title: Deployment triggered
+          description: The deployment workflow completed successfully and a release tag was created.
+          details: |
+            Commit: ${{ github.event.head_commit.id || github.sha }}
+            Message: ${{ github.event.head_commit.message || 'No commit message available' }}
+            Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  notify_failure:
+    needs: [simple_deployment_pipeline, tag_release]
+    if: ${{ failure() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify Discord about workflow failure
+        uses: rjstone/discord-webhook-notify@132f73d6641aefdf9e0a1612c8a0ff237b9590d2
+        with:
+          webhookUrl: ${{ secrets.DISCORD_WEBHOOK }}
+          severity: error
+          title: Deployment workflow failed
+          description: A workflow job failed. Review the commit and run details below.
+          details: |
+            Commit: ${{ github.event.head_commit.id || github.event.pull_request.head.sha || github.sha }}
+            Message: ${{ github.event.head_commit.message || github.event.pull_request.title || 'No commit message available' }}
+            Branch: ${{ github.head_ref || github.ref_name }}
+            Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

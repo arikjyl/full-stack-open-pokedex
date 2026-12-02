@@ -1,0 +1,49 @@
+name: Periodic health check
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+jobs:
+  health_check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify health check URL is configured
+        env:
+          HEALTH_CHECK_URL: ${{ vars.HEALTH_CHECK_URL }}
+        run: |
+          if [ -z "$HEALTH_CHECK_URL" ]; then
+            echo "::error::Set the HEALTH_CHECK_URL repository variable to the deployed app URL."
+            exit 1
+          fi
+      - name: Check deployed service
+        uses: jtalk/url-health-check-action@e7d5ebdc9027fbf494d2d034f3e8fc78f8b7a2b9
+        with:
+          url: ${{ vars.HEALTH_CHECK_URL }}
+          follow-redirect: true
+          max-attempts: 3
+          retry-delay: 10s
+      - name: Notify Discord about successful health check
+        if: success()
+        uses: rjstone/discord-webhook-notify@132f73d6641aefdf9e0a1612c8a0ff237b9590d2
+        with:
+          webhookUrl: ${{ secrets.DISCORD_WEBHOOK }}
+          severity: info
+          title: Health check passed
+          description: The deployed application responded successfully.
+          details: |
+            URL: ${{ vars.HEALTH_CHECK_URL }}
+            Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      - name: Notify Discord about failed health check
+        if: failure()
+        uses: rjstone/discord-webhook-notify@132f73d6641aefdf9e0a1612c8a0ff237b9590d2
+        with:
+          webhookUrl: ${{ secrets.DISCORD_WEBHOOK }}
+          severity: error
+          title: Health check failed
+          description: The health check failed. Review the workflow run for details.
+          details: |
+            URL: ${{ vars.HEALTH_CHECK_URL }}
+            Branch: ${{ github.ref_name }}
+            Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

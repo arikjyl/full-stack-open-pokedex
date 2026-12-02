@@ -40,8 +40,6 @@ jobs:
         run: npm run test:e2e:playwright
       - name: e2e tests - cypress
         run: npm run test:e2e:cypress
-      - name: Test failure notification
-        run: exit 1
       - name: Trigger deployment
         if: ${{ github.event_name == 'push' && !contains(join(github.event.commits.*.message, ' '), '#skip') }}
         run: curl --fail https://api.render.com/deploy/srv-${{ secrets.RENDER_SERVICE_ID }}?key=${{ secrets.RENDER_API_KEY }}
